@@ -1594,7 +1594,7 @@ function loadProductsForInventory() {
         const nameDiv = document.createElement('div');
         nameDiv.style.flex = '1';
         nameDiv.style.fontSize = '14px';
-        nameDiv.textContent = opt.text.replace(/\s*-\s*\$[0-9.,]+$/, ''); // quita el precio si existe
+        nameDiv.textContent = opt.text.replace(/\s*-\s*\$[0-9.,]+(\s*\((E|M)\))?$/i, ''); // quita el precio si existe
 
         // --- Fila para INVENTARIO (ENTRADAS) ---
         const qtyInput = document.createElement('input');
@@ -3241,7 +3241,7 @@ function abrirCalculadoraMateriales() {
             if (!texto) return;
 
             const option = document.createElement("option");
-            option.text = texto;
+            option.text = texto.replace(/\s*\((E|M)\)\s*-\s*(\$[\d.,]+)\s*$/i, (_, l, pr) => ' - ' + pr + ' (' + l.toUpperCase() + ')');
             todosLosProductosOptions.push(option);
             if (deSucursal.has(texto)) {
                 opcionesSucursalActual.push(option);
