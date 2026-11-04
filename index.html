@@ -1177,6 +1177,13 @@
                         <!-- Sección Proforma -->
                         <div class="proforma-section">
                             <div class="formulario">
+                                <div id="selector-sucursal" style="display:flex;gap:8px;align-items:center;width:100%;margin-bottom:8px;">
+                                    <label for="sucursal" style="font-weight:bold;">Sucursal:</label>
+                                    <select id="sucursal" onchange="cambiarSucursal(this.value)" style="flex-grow:1;margin-bottom:0;">
+                                        <option value="E">La Ecuatoriana (E)</option>
+                                        <option value="M">Mariscal (M)</option>
+                                    </select>
+                                </div>
                                 <div style="position: relative; width: 100%;">
                                     <input type="text" id="buscador" placeholder="Buscar producto..." oninput="buscarProducto()" style="padding-right: 50px;">
                                     <i class="fas fa-search search-clear-btn" onclick="limpiarBuscador()"></i>
@@ -3183,9 +3190,45 @@ function abrirCalculadoraMateriales() {
         return false; // No hay cache válido
     }
 
+    // --- Selector de sucursal: La Ecuatoriana (E) / Mariscal (M) ---
+    let catalogoCompletoSucursales = [];
+    let origenCatalogoSucursales = '';
+    function obtenerSucursalActual() {
+        const v = localStorage.getItem('upcons_sucursal');
+        return v === 'M' ? 'M' : 'E';
+    }
+    function filtrarProductosPorSucursal(lista, suc) {
+        const re = /\s*\((E|M)\)\s*(?=-\s*\$[\d.,]+\s*$)/i;
+        const out = [];
+        lista.forEach(t => {
+            const texto = String(t || '').trim();
+            if (!texto) return;
+            const m = texto.match(re);
+            if (!m) { out.push(texto); return; } // sin letra: va en ambas sucursales
+            if (m[1].toUpperCase() === suc) out.push(texto.replace(re, ' '));
+        });
+        return out;
+    }
+    function cambiarSucursal(suc) {
+        localStorage.setItem('upcons_sucursal', suc === 'M' ? 'M' : 'E');
+        if (catalogoCompletoSucursales.length) {
+            reemplazarProductosEnSelect(catalogoCompletoSucursales, origenCatalogoSucursales);
+            const b = document.getElementById('buscador');
+            if (b && b.value && typeof buscarProducto === 'function') buscarProducto();
+            if (typeof copiarNombreYPrecio === 'function') { try { copiarNombreYPrecio(); } catch (e) {} }
+        }
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+        const sel = document.getElementById('sucursal');
+        if (sel) sel.value = obtenerSucursalActual();
+    });
+
     function reemplazarProductosEnSelect(productosTexto, origen) {
         const selectProducto = document.getElementById("producto");
         if (!selectProducto || !Array.isArray(productosTexto) || !productosTexto.length) return false;
+        catalogoCompletoSucursales = productosTexto.slice();
+        origenCatalogoSucursales = origen;
+        productosTexto = filtrarProductosPorSucursal(productosTexto, obtenerSucursalActual());
 
         const fragment = document.createDocumentFragment();
         selectProducto.innerHTML = '';
