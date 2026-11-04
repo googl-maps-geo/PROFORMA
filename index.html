@@ -3192,6 +3192,7 @@ function abrirCalculadoraMateriales() {
 
     // --- Selector de sucursal: La Ecuatoriana (E) / Mariscal (M) ---
     let catalogoCompletoSucursales = [];
+    let opcionesSucursalActual = [];
     let origenCatalogoSucursales = '';
     function obtenerSucursalActual() {
         const v = localStorage.getItem('upcons_sucursal');
@@ -3205,7 +3206,7 @@ function abrirCalculadoraMateriales() {
             if (!texto) return;
             const m = texto.match(re);
             if (!m) { out.push(texto); return; } // sin letra: va en ambas sucursales
-            if (m[1].toUpperCase() === suc) out.push(texto.replace(re, ' '));
+            if (m[1].toUpperCase() === suc) out.push(texto);
         });
         return out;
     }
@@ -3228,11 +3229,12 @@ function abrirCalculadoraMateriales() {
         if (!selectProducto || !Array.isArray(productosTexto) || !productosTexto.length) return false;
         catalogoCompletoSucursales = productosTexto.slice();
         origenCatalogoSucursales = origen;
-        productosTexto = filtrarProductosPorSucursal(productosTexto, obtenerSucursalActual());
+        const deSucursal = new Set(filtrarProductosPorSucursal(productosTexto, obtenerSucursalActual()));
 
         const fragment = document.createDocumentFragment();
         selectProducto.innerHTML = '';
         todosLosProductosOptions = [];
+        opcionesSucursalActual = [];
 
         productosTexto.forEach(productoTexto => {
             const texto = String(productoTexto || '').trim();
@@ -3241,7 +3243,10 @@ function abrirCalculadoraMateriales() {
             const option = document.createElement("option");
             option.text = texto;
             todosLosProductosOptions.push(option);
-            fragment.appendChild(option.cloneNode(true));
+            if (deSucursal.has(texto)) {
+                opcionesSucursalActual.push(option);
+                fragment.appendChild(option.cloneNode(true));
+            }
         });
 
         selectProducto.appendChild(fragment);
@@ -3428,7 +3433,7 @@ function abrirCalculadoraMateriales() {
         if (!busqueda) {
             select.innerHTML = '';
             const fragment = document.createDocumentFragment();
-            todosLosProductosOptions.forEach(option => {
+            (opcionesSucursalActual.length ? opcionesSucursalActual : todosLosProductosOptions).forEach(option => {
                 fragment.appendChild(option.cloneNode(true));
             });
             select.appendChild(fragment);
