@@ -25,6 +25,7 @@
             appId: "1:000000000000:web:xxxxxxxxxxxxxxxx"
         };
     </script>
+    <script src="js/busqueda-inteligente.js"></script>
     <script src="js/cloud-sync.js" defer></script>
         <style>
 /* Tema NEON */
@@ -1136,6 +1137,21 @@
             opacity: 1; 
         }
     }
+
+    /* --- Búsqueda inteligente: etiquetas de sucursal y lista de resultados --- */
+    .suc-tag { display:inline-block; min-width:16px; padding:0 5px; margin-left:3px; border-radius:9px; font-size:10px; font-weight:700; line-height:15px; text-align:center; color:#fff; vertical-align:middle; white-space:nowrap; }
+    .suc-tag-M { background:#1a73e8; }
+    .suc-tag-E { background:#12a150; }
+    #resultados-busqueda { display:none; width:100%; box-sizing:border-box; max-height:260px; overflow-y:auto; -webkit-overflow-scrolling:touch; margin-bottom:8px; border:1.5px solid rgba(20,184,255,0.4); border-radius:10px; background:#fff; }
+    #resultados-busqueda .rb-aviso { padding:6px 10px; font-size:12px; color:#8a5a00; background:#fff6dd; border-bottom:1px solid #f0e2b8; }
+    #resultados-busqueda .rb-sep { padding:4px 10px; font-size:11px; color:#666; background:#f3f6f9; }
+    #resultados-busqueda .rb-item { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid #eef1f4; cursor:pointer; font-size:13px; color:#1b2733; touch-action:manipulation; }
+    #resultados-busqueda .rb-item:last-child { border-bottom:none; }
+    #resultados-busqueda .rb-item.sel { background:rgba(20,184,255,0.16); }
+    #resultados-busqueda .rb-nombre { flex:1; min-width:0; word-break:break-word; }
+    #resultados-busqueda .rb-precio { font-weight:700; white-space:nowrap; }
+    #resultados-busqueda .rb-tags { white-space:nowrap; }
+    #resultados-busqueda .rb-vacio { padding:10px; font-size:13px; color:#666; }
     </style>
 </head>
 
@@ -1188,6 +1204,7 @@
                                     <input type="text" id="buscador" placeholder="Buscar producto..." oninput="buscarProducto()" style="padding-right: 50px;">
                                     <i class="fas fa-search search-clear-btn" onclick="limpiarBuscador()"></i>
                                 </div>
+                                <div id="resultados-busqueda" role="listbox" aria-label="Resultados de búsqueda"></div>
                                 <select id="producto" onchange="copiarNombreYPrecio()"></select>
                                 <div style="display: flex; gap: 8px; width: 100%; align-items: center; margin-bottom: 8px;">
                                     <input type="text" id="nombreProducto" placeholder="Nombre del Producto" style="flex-grow: 1; font-size: 16px;">
@@ -3424,13 +3441,39 @@ function abrirCalculadoraMateriales() {
 
 
 
-    // Función optimizada de búsqueda de productos
+    // Búsqueda inteligente (prefijos, sinónimos, tolerancia a errores). Ver js/busqueda-inteligente.js
+    function etiquetasSucursalHtml(suc) {
+        if (suc === 'M') return '<span class="suc-tag suc-tag-M" title="Mariscal">M</span>';
+        if (suc === 'E') return '<span class="suc-tag suc-tag-E" title="La Ecuatoriana">E</span>';
+        return '<span class="suc-tag suc-tag-M" title="Mariscal">M</span><span class="suc-tag suc-tag-E" title="La Ecuatoriana">E</span>';
+    }
+    // Nombre de proforma con la letra final convertida en etiqueta de color (el texto "(M)"/"(E)" se conserva)
+    function nombreProformaHtml(nombre) {
+        var t = String(nombre == null ? '' : nombre);
+        var esc = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return esc.replace(/\s*\((E|M)\)\s*$/i, function (_, l) {
+            l = l.toUpperCase();
+            return ' <span class="suc-tag suc-tag-' + l + '" title="' + (l === 'M' ? 'Mariscal' : 'La Ecuatoriana') + '">(' + l + ')</span>';
+        });
+    }
+    function seleccionarResultadoBusqueda(indiceSelect) {
+        const select = document.getElementById('producto');
+        if (!select || indiceSelect < 0 || indiceSelect >= select.options.length) return;
+        select.selectedIndex = indiceSelect;
+        copiarNombreYPrecio();
+        document.querySelectorAll('#resultados-busqueda .rb-item').forEach(el => {
+            el.classList.toggle('sel', Number(el.dataset.idx) === indiceSelect);
+        });
+    }
     function buscarProducto() {
-        const busqueda = document.getElementById("buscador").value.toLowerCase().trim();
+        const busqueda = document.getElementById("buscador").value.trim();
         const select = document.getElementById("producto");
+        const panel = document.getElementById("resultados-busqueda");
 
-        // Si no hay búsqueda, mostrar todos los productos
+        // Sin búsqueda: lista normal de la sucursal elegida
         if (!busqueda) {
+            if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }
+            select.style.display = '';
             select.innerHTML = '';
             const fragment = document.createDocumentFragment();
             (opcionesSucursalActual.length ? opcionesSucursalActual : todosLosProductosOptions).forEach(option => {
@@ -3444,47 +3487,47 @@ function abrirCalculadoraMateriales() {
             return;
         }
 
-        const palabras = busqueda.split(" ").filter(p => p.length > 0);
-        
-        // Usar requestAnimationFrame para búsquedas fluidas
-        requestAnimationFrame(() => {
-            select.innerHTML = '';
-            
-            // Optimización: filtrar usando includes simple para mayor velocidad
-            const productosFiltrados = todosLosProductosOptions.filter(option => {
-                const nombreCompleto = option.textContent.toLowerCase();
-                // Búsqueda simple y rápida usando includes
-                return palabras.every(palabra => nombreCompleto.includes(palabra));
-            });
+        if (!window.BusquedaInteligenteUPCONS) return;
+        const textos = todosLosProductosOptions.map(o => o.text);
+        const r = window.BusquedaInteligenteUPCONS.buscar(busqueda, textos);
 
-            if (productosFiltrados.length > 0) {
-                const fragment = document.createDocumentFragment();
-                productosFiltrados.forEach(option => {
-                    fragment.appendChild(option.cloneNode(true));
-                });
-                select.appendChild(fragment);
-                
-                // Seleccionar la primera coincidencia y actualizar campos
-                select.selectedIndex = 0;
-                if (typeof copiarNombreYPrecio === 'function') {
-                    copiarNombreYPrecio();
-                }
+        // El select se mantiene sincronizado (mismo orden que la lista visible)
+        select.innerHTML = '';
+        const fragment = document.createDocumentFragment();
+        r.resultados.forEach(item => fragment.appendChild(todosLosProductosOptions[item.indiceOriginal].cloneNode(true)));
+        select.appendChild(fragment);
+
+        if (panel) {
+            select.style.display = 'none';
+            panel.style.display = 'block';
+            let html = '';
+            if (!r.resultados.length) {
+                html = '<div class="rb-vacio">Sin resultados para «' + busqueda.replace(/</g, '&lt;') + '». Prueba con menos palabras.</div>';
             } else {
-                // Si no hay coincidencias, limpiar los campos
-                select.selectedIndex = -1;
-                document.getElementById("nombreProducto").value = "";
-                document.getElementById("precioProducto").value = "";
+                if (r.sugerencia) html += '<div class="rb-aviso">No hay coincidencias exactas. ¿Quisiste decir…?</div>';
+                let separado = false;
+                r.resultados.forEach((item, idx) => {
+                    if (item.nivel === 1 && !r.sugerencia && !separado) { html += '<div class="rb-sep">Parecidos (aproximados)</div>'; separado = true; }
+                    const nombreEsc = item.nombre.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+                    html += '<div class="rb-item" role="option" data-idx="' + idx + '"><span class="rb-nombre">' + nombreEsc + '</span><span class="rb-precio">' + item.precioTexto.replace(/</g, '&lt;') + '</span><span class="rb-tags">' + etiquetasSucursalHtml(item.sucursal) + '</span></div>';
+                });
             }
-        });
+            panel.innerHTML = html;
+            panel.scrollTop = 0;
+            panel.onclick = function (ev) {
+                const el = ev.target.closest ? ev.target.closest('.rb-item') : null;
+                if (el) seleccionarResultadoBusqueda(Number(el.dataset.idx));
+            };
+        }
+
+        if (r.resultados.length > 0) {
+            seleccionarResultadoBusqueda(0);
+        } else {
+            select.selectedIndex = -1;
+            document.getElementById("nombreProducto").value = "";
+            document.getElementById("precioProducto").value = "";
+        }
     }
-    
-    
-    
-    
-    
-    
-    
-    
 
     var productos = {};
 
@@ -3492,7 +3535,10 @@ function abrirCalculadoraMateriales() {
         var seleccion = document.getElementById("producto");
         if (seleccion.selectedIndex < 0) return; // No hacer nada si no hay nada seleccionado
 
-        var nombrePrecio = seleccion.options[seleccion.selectedIndex].text.split(" - $");
+        var textoOpcionSel = seleccion.options[seleccion.selectedIndex].text;
+        var nombrePrecio = textoOpcionSel.split(" - $");
+        var mSuc = textoOpcionSel.match(/\((E|M)\)\s*$/i);
+        if (mSuc) nombrePrecio[0] = (nombrePrecio[0] || "") + " (" + mSuc[1].toUpperCase() + ")"; // la línea de la proforma conserva (M) o (E)
         var nombreProducto = document.getElementById("nombreProducto");
         var precioProducto = document.getElementById("precioProducto");
 
@@ -6750,7 +6796,7 @@ function abrirCalculadoraMateriales() {
         var cell4 = newRow.insertCell(3);
         var cell5 = newRow.insertCell(4);
 
-        cell1.innerHTML = nombreProducto;
+        cell1.innerHTML = nombreProformaHtml(nombreProducto);
         cell1.className = 'editable-cell';
         cell1.title = nombreProducto;
         cell1.dataset.originalName = nombreProducto;
@@ -6886,7 +6932,7 @@ function abrirCalculadoraMateriales() {
             if (tipo === 'nombre') {
                 delete productos[nombreOriginal];
                 nombre = nuevoValor;
-                celda.textContent = nuevoValor;
+                celda.innerHTML = nombreProformaHtml(nuevoValor);
                 celda.title = nuevoValor;
                 const catalogo = construirCatalogoMateriales();
                 const canonico = inferirNombreCanonico(nuevoValor, catalogo);
@@ -6989,7 +7035,7 @@ function abrirCalculadoraMateriales() {
 
             var subtotal = precio * cantidad;
 
-            row.cells[0].innerHTML = nombreProducto;
+            row.cells[0].innerHTML = nombreProformaHtml(nombreProducto);
             row.cells[1].innerHTML = formatearCantidad(cantidad);
             row.cells[2].innerHTML = "$" + precio.toFixed(2);
             row.cells[3].innerHTML = "$" + subtotal.toFixed(2);
@@ -7049,7 +7095,7 @@ function abrirCalculadoraMateriales() {
             const { precio, cantidad } = producto;
             const subtotal = precio * cantidad;
 
-            row.cells[0].innerHTML = nombreOriginal;
+            row.cells[0].innerHTML = nombreProformaHtml(nombreOriginal);
             row.cells[1].innerHTML = cantidad;
             row.cells[2].innerHTML = "$" + precio.toFixed(2);
             row.cells[3].innerHTML = "$" + subtotal.toFixed(2);
@@ -7526,7 +7572,7 @@ function cargarProformaEnPagina(html) {
             var cell5 = newRow.insertCell(4);
             
             // Configurar celdas con contenido y hacerlas editables
-            cell1.innerHTML = nombre;
+            cell1.innerHTML = nombreProformaHtml(nombre);
             cell1.className = 'editable-cell';
             cell1.title = nombre; // Tooltip para ver texto completo
             cell1.dataset.originalName = nombre;
