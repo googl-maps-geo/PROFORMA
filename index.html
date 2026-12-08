@@ -1145,6 +1145,9 @@
         #proforma table tr > th:last-child,
         #proforma table tr > td:last-child { display: none !important; }
     }
+    .letra-sucursal { font-size: 0.75em; font-weight: 700; background: none !important; white-space: nowrap; }
+    .letra-sucursal-M { color: #1565c0 !important; }
+    .letra-sucursal-E { color: #2e7d32 !important; }
     /* --- Búsqueda inteligente: etiquetas de sucursal y lista de resultados --- */
     .suc-tag { display:inline-block; min-width:16px; padding:0 5px; margin-left:3px; border-radius:9px; font-size:10px; font-weight:700; line-height:15px; text-align:center; color:#fff; vertical-align:middle; white-space:nowrap; }
     .suc-tag-M { background:#1a73e8; }
@@ -3412,8 +3415,11 @@ function abrirCalculadoraMateriales() {
     function nombreProformaHtml(nombre) {
         var t = String(nombre == null ? '' : nombre);
         var esc = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        // Sin etiqueta de color: solo el texto "(M)" o "(E)" al final del nombre
-        return esc;
+        // Letra de sucursal "(M)" azul / "(E)" verde, sin fondo, más pequeña y en negrita
+        return esc.replace(/\s*\((E|M)\)\s*$/i, function (_, l) {
+            l = l.toUpperCase();
+            return ' <span class="letra-sucursal letra-sucursal-' + l + '">(' + l + ')</span>';
+        });
     }
     function seleccionarResultadoBusqueda(indiceSelect) {
         const select = document.getElementById('producto');
