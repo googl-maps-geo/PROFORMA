@@ -1138,6 +1138,13 @@
         }
     }
 
+    /* --- Imagen/impresión de la proforma: sin la columna del basurero rojo --- */
+    #proforma.sin-columna-accion table tr > th:last-child,
+    #proforma.sin-columna-accion table tr > td:last-child { display: none !important; }
+    @media print {
+        #proforma table tr > th:last-child,
+        #proforma table tr > td:last-child { display: none !important; }
+    }
     /* --- Búsqueda inteligente: etiquetas de sucursal y lista de resultados --- */
     .suc-tag { display:inline-block; min-width:16px; padding:0 5px; margin-left:3px; border-radius:9px; font-size:10px; font-weight:700; line-height:15px; text-align:center; color:#fff; vertical-align:middle; white-space:nowrap; }
     .suc-tag-M { background:#1a73e8; }
@@ -1193,13 +1200,6 @@
                         <!-- Sección Proforma -->
                         <div class="proforma-section">
                             <div class="formulario">
-                                <div id="selector-sucursal" style="display:flex;gap:8px;align-items:center;width:100%;margin-bottom:8px;">
-                                    <label for="sucursal" style="font-weight:bold;">Sucursal:</label>
-                                    <select id="sucursal" onchange="cambiarSucursal(this.value)" style="flex-grow:1;margin-bottom:0;">
-                                        <option value="E">La Ecuatoriana (E)</option>
-                                        <option value="M">Mariscal (M)</option>
-                                    </select>
-                                </div>
                                 <div style="position: relative; width: 100%;">
                                     <input type="text" id="buscador" placeholder="Buscar producto..." oninput="buscarProducto()" style="padding-right: 50px;">
                                     <i class="fas fa-search search-clear-btn" onclick="limpiarBuscador()"></i>
@@ -3083,6 +3083,7 @@ function abrirCalculadoraMateriales() {
         proforma.style.width = '414px';
         proforma.style.maxWidth = '414px';
         proforma.classList.add('force-light-theme-for-capture');
+        proforma.classList.add('sin-columna-accion'); // oculta el basurero rojo solo en la imagen
 
         // Esperar un pequeño tiempo para que el DOM se actualice y luego capturar
         setTimeout(() => {
@@ -3132,7 +3133,8 @@ function abrirCalculadoraMateriales() {
                 clienteInput.value = originalClienteValue; // Restaurar el valor original del cliente
                 ocultar.forEach(el => el.style.display = ''); // Usar '' para restaurar el display por defecto
                 proforma.style.cssText = originalProformaStyle; // Restaurar estilos originales
-                proforma.classList.remove('force-light-theme-for-capture'); // Quitar la clase temporal
+                proforma.classList.remove('force-light-theme-for-capture');
+                proforma.classList.remove('sin-columna-accion'); // Quitar la clase temporal
             }).catch(err => {
                 console.error('Error html2canvas:', err);
                 
@@ -3142,6 +3144,7 @@ function abrirCalculadoraMateriales() {
                 ocultar.forEach(el => el.style.display = '');
                 proforma.style.cssText = originalProformaStyle;
                 proforma.classList.remove('force-light-theme-for-capture');
+                proforma.classList.remove('sin-columna-accion');
                 
                 alert('Error al generar la imagen: ' + err.message + '\n\nTips para solucionarlo:\n• Verifica tu conexión a internet\n• Actualiza tu navegador\n• Intenta con un navegador diferente\n• Desactiva extensiones de bloqueo');
             });
@@ -3207,51 +3210,12 @@ function abrirCalculadoraMateriales() {
         return false; // No hay cache válido
     }
 
-    // --- Selector de sucursal: La Ecuatoriana (E) / Mariscal (M) ---
-    let catalogoCompletoSucursales = [];
-    let opcionesSucursalActual = [];
-    let origenCatalogoSucursales = '';
-    function obtenerSucursalActual() {
-        const v = localStorage.getItem('upcons_sucursal');
-        return v === 'M' ? 'M' : 'E';
-    }
-    function filtrarProductosPorSucursal(lista, suc) {
-        const re = /\s*\((E|M)\)\s*(?=-\s*\$[\d.,]+\s*$)/i;
-        const out = [];
-        lista.forEach(t => {
-            const texto = String(t || '').trim();
-            if (!texto) return;
-            const m = texto.match(re);
-            if (!m) { out.push(texto); return; } // sin letra: va en ambas sucursales
-            if (m[1].toUpperCase() === suc) out.push(texto);
-        });
-        return out;
-    }
-    function cambiarSucursal(suc) {
-        localStorage.setItem('upcons_sucursal', suc === 'M' ? 'M' : 'E');
-        if (catalogoCompletoSucursales.length) {
-            reemplazarProductosEnSelect(catalogoCompletoSucursales, origenCatalogoSucursales);
-            const b = document.getElementById('buscador');
-            if (b && b.value && typeof buscarProducto === 'function') buscarProducto();
-            if (typeof copiarNombreYPrecio === 'function') { try { copiarNombreYPrecio(); } catch (e) {} }
-        }
-    }
-    document.addEventListener('DOMContentLoaded', () => {
-        const sel = document.getElementById('sucursal');
-        if (sel) sel.value = obtenerSucursalActual();
-    });
-
     function reemplazarProductosEnSelect(productosTexto, origen) {
         const selectProducto = document.getElementById("producto");
         if (!selectProducto || !Array.isArray(productosTexto) || !productosTexto.length) return false;
-        catalogoCompletoSucursales = productosTexto.slice();
-        origenCatalogoSucursales = origen;
-        const deSucursal = new Set(filtrarProductosPorSucursal(productosTexto, obtenerSucursalActual()));
-
         const fragment = document.createDocumentFragment();
         selectProducto.innerHTML = '';
         todosLosProductosOptions = [];
-        opcionesSucursalActual = [];
 
         productosTexto.forEach(productoTexto => {
             const texto = String(productoTexto || '').trim();
@@ -3260,10 +3224,7 @@ function abrirCalculadoraMateriales() {
             const option = document.createElement("option");
             option.text = texto.replace(/\s*\((E|M)\)\s*-\s*(\$[\d.,]+)\s*$/i, (_, l, pr) => ' - ' + pr + ' (' + l.toUpperCase() + ')');
             todosLosProductosOptions.push(option);
-            if (deSucursal.has(texto)) {
-                opcionesSucursalActual.push(option);
-                fragment.appendChild(option.cloneNode(true));
-            }
+            fragment.appendChild(option.cloneNode(true));
         });
 
         selectProducto.appendChild(fragment);
@@ -3451,10 +3412,8 @@ function abrirCalculadoraMateriales() {
     function nombreProformaHtml(nombre) {
         var t = String(nombre == null ? '' : nombre);
         var esc = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return esc.replace(/\s*\((E|M)\)\s*$/i, function (_, l) {
-            l = l.toUpperCase();
-            return ' <span class="suc-tag suc-tag-' + l + '" title="' + (l === 'M' ? 'Mariscal' : 'La Ecuatoriana') + '">(' + l + ')</span>';
-        });
+        // Sin etiqueta de color: solo el texto "(M)" o "(E)" al final del nombre
+        return esc;
     }
     function seleccionarResultadoBusqueda(indiceSelect) {
         const select = document.getElementById('producto');
@@ -3470,13 +3429,13 @@ function abrirCalculadoraMateriales() {
         const select = document.getElementById("producto");
         const panel = document.getElementById("resultados-busqueda");
 
-        // Sin búsqueda: lista normal de la sucursal elegida
+        // Sin búsqueda: todos los productos de las dos sucursales
         if (!busqueda) {
             if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }
             select.style.display = '';
             select.innerHTML = '';
             const fragment = document.createDocumentFragment();
-            (opcionesSucursalActual.length ? opcionesSucursalActual : todosLosProductosOptions).forEach(option => {
+            todosLosProductosOptions.forEach(option => {
                 fragment.appendChild(option.cloneNode(true));
             });
             select.appendChild(fragment);
