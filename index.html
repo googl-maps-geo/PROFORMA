@@ -27,6 +27,7 @@
     </script>
     <script src="js/busqueda-inteligente.js"></script>
     <script src="js/cloud-sync.js" defer></script>
+    <script src="js/tema.js?v=20261229-2"></script>
         <style>
 /* Tema NEON */
 :root {
@@ -1162,6 +1163,90 @@
     #resultados-busqueda .rb-precio { font-weight:700; white-space:nowrap; }
     #resultados-busqueda .rb-tags { white-space:nowrap; }
     #resultados-busqueda .rb-vacio { padding:10px; font-size:13px; color:#666; }
+
+    /* Interruptor de modo claro y oscuro */
+    html.tema-inicial-oscuro, html.tema-inicial-oscuro body { background-color:#11151c; }
+    #tema-toggle {
+        position:absolute;
+        top:18px;
+        right:0;
+        z-index:10;
+        width:76px;
+        height:36px;
+        min-width:0;
+        margin:0;
+        padding:0;
+        border:1px solid #cbd5e1;
+        border-radius:999px;
+        background:#fff4d6;
+        box-shadow:inset 0 1px 3px rgba(16,32,53,.14), 0 1px 4px rgba(16,32,53,.12);
+        cursor:pointer;
+        display:inline-flex;
+        align-items:center;
+        justify-content:space-between;
+        box-sizing:border-box;
+        touch-action:manipulation;
+        -webkit-tap-highlight-color:transparent;
+        transition:background-color .28s ease, border-color .28s ease, box-shadow .28s ease;
+        user-select:none;
+        -webkit-user-select:none;
+    }
+    /* Ampliar el área táctil sin aumentar el tamaño visual */
+    #tema-toggle::before { content:""; position:absolute; inset:-6px -2px; }
+    #tema-toggle .tema-icono {
+        position:relative;
+        z-index:2;
+        width:34px;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        font-size:18px;
+        line-height:1;
+        pointer-events:none;
+    }
+    #tema-toggle .tema-deslizador {
+        position:absolute;
+        top:3px;
+        left:3px;
+        width:28px;
+        height:28px;
+        border-radius:50%;
+        background:#fff;
+        box-shadow:0 1px 4px rgba(0,0,0,.25);
+        transition:transform .28s ease, background-color .28s ease;
+        pointer-events:none;
+        z-index:1;
+    }
+    #tema-toggle[aria-checked="true"] {
+        background:#182131;
+        border-color:#526176;
+        box-shadow:inset 0 1px 3px rgba(0,0,0,.4), 0 1px 4px rgba(0,0,0,.3);
+    }
+    #tema-toggle[aria-checked="true"] .tema-deslizador {
+        transform:translateX(40px);
+        background:#465775;
+    }
+    #tema-toggle:focus-visible { outline:3px solid #14b8ff; outline-offset:3px; }
+    body.tema-transicion,
+    body.tema-transicion *:not(#tema-toggle):not(#tema-toggle *),
+    body.tema-transicion *::before,
+    body.tema-transicion *::after {
+        transition:background-color .3s ease, color .3s ease, border-color .3s ease, box-shadow .3s ease, text-shadow .3s ease !important;
+    }
+    /* La proforma exportada o impresa conserva siempre el tema claro */
+    body.dark #proforma.force-light-theme-for-capture,
+    body.dark #proforma.force-light-theme-for-capture *,
+    body.dark #proforma.force-light-theme-for-capture *::before,
+    body.dark #proforma.force-light-theme-for-capture *::after {
+        transition:none !important;
+    }
+    @media (prefers-reduced-motion:reduce) {
+        #tema-toggle, #tema-toggle .tema-deslizador,
+        body.tema-transicion, body.tema-transicion *,
+        body.tema-transicion *::before, body.tema-transicion *::after {
+            transition:none !important;
+        }
+    }
     </style>
 </head>
 
@@ -1197,7 +1282,7 @@
 
                 <div style="position:relative;min-height:54px;margin-bottom:8px;">
                     <img id="main-title" src="logo.png" alt="UP-CONS IMPORTADOR" title="UP-CONS IMPORTADOR">
-                    <img id="calculator-btn" src="calculadora.png" alt="Abrir calculadora" title="Calculadora" style="position:absolute;top:-18px;right:-8px;z-index:10;width:92px;height:92px;" />
+                    <button type="button" id="tema-toggle" role="switch" aria-checked="false" aria-label="Modo oscuro" title="Cambiar a modo oscuro"><span class="tema-icono tema-sol" aria-hidden="true">☀️</span><span class="tema-icono tema-luna" aria-hidden="true">🌙</span><span class="tema-deslizador" aria-hidden="true"></span></button>
                     <!-- Contenido principal -->
                     <div class="main-sections-container">
                         <!-- Sección Proforma -->
@@ -2236,6 +2321,11 @@ function guardarPaginaPersonalizadaDesdeModal() {
 
     // Clona el documento y elimina el modal ANTES de guardar
     let docClone = document.documentElement.cloneNode(true);
+    docClone.querySelectorAll('[data-tema-oscuro]').forEach(function(el) { el.removeAttribute('data-tema-oscuro'); });
+    docClone.querySelectorAll('[data-tema-generado]').forEach(function(el) { el.remove(); });
+    docClone.classList.remove('tema-inicial-oscuro');
+    const bodyGuardado = docClone.querySelector('body');
+    if (bodyGuardado) bodyGuardado.classList.remove('dark', 'tema-transicion');
 
     // Elimina el modal de nombre de archivo si existe en el clon
     let modalClone = docClone.querySelector('#modal-nombre-archivo');
@@ -3096,6 +3186,13 @@ function abrirCalculadoraMateriales() {
                 allowTaint: true,
                 backgroundColor: "#ffffff",
                 logging: false, // Reducir logs de debug
+                onclone: function(docClonado) {
+                    // html2canvas copia el documento: restaurar el tema claro en la copia.
+                    docClonado.documentElement.classList.remove('tema-inicial-oscuro');
+                    docClonado.body.classList.remove('dark', 'tema-transicion');
+                    const copia = docClonado.getElementById('proforma');
+                    if (copia) copia.classList.add('force-light-theme-for-capture');
+                },
                 ignoreElements: function(element) {
                     // Ignorar elementos que puedan tener estilos problemáticos
                     return element.classList && element.classList.contains('ignore-canvas');
@@ -7988,29 +8085,7 @@ document.getElementById('materiales-modal').addEventListener('click', function(e
     </div>
 
 <script>
-    // Lógica para alternar entre tema claro (gris claro) y oscuro (negro)
-    document.addEventListener('DOMContentLoaded', function() {
-        const body = document.body;
-        const logo = document.getElementById('main-title');
-        const themeKey = 'proforma-theme';
-        const darkThemeClass = 'dark-theme';
-
-        // Función para aplicar el tema
-        function applyTheme(theme) {
-            if (theme === 'dark') {
-                body.classList.add(darkThemeClass);
-            } else {
-                body.classList.remove(darkThemeClass);
-            }
-            localStorage.setItem(themeKey, theme);
-        }
-
-        // Cargar el tema guardado al iniciar
-        const savedTheme = localStorage.getItem(themeKey) || 'light'; // 'light' es el gris claro por defecto
-        applyTheme(savedTheme);
-
-        // Logo ahora es solo imagen decorativa, sin funcionalidad de clic
-    });
+    // El modo claro y oscuro se controla desde js/tema.js.
 </script>
 
 </body>
